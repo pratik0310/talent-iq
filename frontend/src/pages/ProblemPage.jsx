@@ -18,13 +18,14 @@ function ProblemPage() {
 
   const [currentProblemId, setCurrentProblemId] = useState("two-sum");
   const [selectedLanguage, setSelectedLanguage] = useState("javascript");
-  const [code, setCode] = useState(PROBLEMS[currentProblemId].starterCode.javascript);
+  const [code, setCode] = useState(
+    PROBLEMS[currentProblemId].starterCode.javascript
+  );
   const [output, setOutput] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
 
   const currentProblem = PROBLEMS[currentProblemId];
 
-  // update problem when URL param changes
   useEffect(() => {
     if (id && PROBLEMS[id]) {
       setCurrentProblemId(id);
@@ -40,60 +41,106 @@ function ProblemPage() {
     setOutput(null);
   };
 
-  const handleProblemChange = (newProblemId) => navigate(`/problem/${newProblemId}`);
+  const handleProblemChange = (newProblemId) =>
+    navigate(`/problem/${newProblemId}`);
 
   const triggerConfetti = () => {
-    confetti({
-      particleCount: 80,
-      spread: 250,
-      origin: { x: 0.2, y: 0.6 },
-    });
-
-    confetti({
-      particleCount: 80,
-      spread: 250,
-      origin: { x: 0.8, y: 0.6 },
-    });
+    confetti({ particleCount: 80, spread: 250, origin: { x: 0.2, y: 0.6 } });
+    confetti({ particleCount: 80, spread: 250, origin: { x: 0.8, y: 0.6 } });
   };
 
+  // ✅ FIXED normalize
   const normalizeOutput = (output) => {
-    // normalize output for comparison (trim whitespace, handle different spacing)
     return output
       .trim()
       .split("\n")
-      .map((line) =>
-        line
-          .trim()
-          // remove spaces after [ and before ]
-          .replace(/\[\s+/g, "[")
-          .replace(/\s+\]/g, "]")
-          // normalize spaces around commas to single space after comma
-          .replace(/\s*,\s*/g, ",")
-      )
-      .filter((line) => line.length > 0)
+      .map((line) => {
+        let clean = line.trim();
+
+        // convert "0,1" → "[0,1]"
+        if (!clean.startsWith("[")) {
+          clean = `[${clean}]`;
+        }
+
+        return clean
+          .replace(/\s+/g, "")
+          .replace(/\[\[/g, "[")
+          .replace(/\]\]/g, "]");
+      })
       .join("\n");
   };
 
   const checkIfTestsPassed = (actualOutput, expectedOutput) => {
     const normalizedActual = normalizeOutput(actualOutput);
     const normalizedExpected = normalizeOutput(expectedOutput);
-
-    return normalizedActual == normalizedExpected;
+    return normalizedActual === normalizedExpected;
   };
+
+  // ✅ FINAL JS RUNNER
+  function runJavaScript(code, problem) {
+    let output = "";
+
+    const customConsole = {
+      log: (...args) => {
+        output += args.join(" ") + "\n";
+      },
+    };
+
+    try {
+      const hasConsoleLog = code.includes("console.log");
+      const testInput = problem?.testCases?.[0]?.input || [];
+
+      const wrappedCode = hasConsoleLog
+        ? code
+        : code +
+          `
+          try {
+            if (typeof twoSum === "function") {
+              const result = twoSum(...${JSON.stringify(testInput)});
+              console.log(result);
+            } else {
+              console.log("Function not found");
+            }
+          } catch (e) {
+            console.log("Error:", e.message);
+          }
+        `;
+
+      const func = new Function("console", wrappedCode);
+      func(customConsole);
+
+      return {
+        success: true,
+        output: output || "Code executed (no output)",
+      };
+    } catch (err) {
+      return { success: false, output: err.toString() };
+    }
+  }
 
   const handleRunCode = async () => {
     setIsRunning(true);
     setOutput(null);
 
-    const result = await executeCode(selectedLanguage, code);
+    let result;
+
+    if (selectedLanguage === "javascript") {
+      result = runJavaScript(code, currentProblem);
+    } else {
+      result = await executeCode(selectedLanguage, code);
+    }
+
     setOutput(result);
     setIsRunning(false);
 
-    // check if code executed successfully and matches expected output
-
     if (result.success) {
-      const expectedOutput = currentProblem.expectedOutput[selectedLanguage];
-      const testsPassed = checkIfTestsPassed(result.output, expectedOutput);
+      const expectedOutput =
+        currentProblem.expectedOutput[selectedLanguage];
+
+      const testsPassed = checkIfTestsPassed(
+        result.output,
+        expectedOutput
+      );
 
       if (testsPassed) {
         triggerConfetti();
@@ -112,7 +159,6 @@ function ProblemPage() {
 
       <div className="flex-1">
         <PanelGroup direction="horizontal">
-          {/* left panel- problem desc */}
           <Panel defaultSize={40} minSize={30}>
             <ProblemDescription
               problem={currentProblem}
@@ -124,10 +170,8 @@ function ProblemPage() {
 
           <PanelResizeHandle className="w-2 bg-base-300 hover:bg-primary transition-colors cursor-col-resize" />
 
-          {/* right panel- code editor & output */}
           <Panel defaultSize={60} minSize={30}>
             <PanelGroup direction="vertical">
-              {/* Top panel - Code editor */}
               <Panel defaultSize={70} minSize={30}>
                 <CodeEditorPanel
                   selectedLanguage={selectedLanguage}
@@ -140,8 +184,6 @@ function ProblemPage() {
               </Panel>
 
               <PanelResizeHandle className="h-2 bg-base-300 hover:bg-primary transition-colors cursor-row-resize" />
-
-              {/* Bottom panel - Output Panel*/}
 
               <Panel defaultSize={30} minSize={30}>
                 <OutputPanel output={output} />
